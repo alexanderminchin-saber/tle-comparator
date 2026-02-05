@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TLE Comparator</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        space: {
+                            50: '#f8fafc',
+                            100: '#f1f5f9',
+                            200: '#e2e8f0',
+                            300: '#cbd5e1',
+                            400: '#94a3b8',
+                            500: '#64748b',
+                            600: '#475569',
+                            700: '#334155',
+                            800: '#1e293b',
+                            900: '#0f172a',
+                        },
+                        accent: {
+                            500: '#3b82f6',
+                            600: '#2563eb',
+                        }
+                    },
+                    fontFamily: {
+                        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', "Liberation Mono", "Courier New", 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom scrollbar for code blocks */
+        textarea::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        textarea::-webkit-scrollbar-track {
+            background: #1e293b; 
+            border-radius: 4px;
+        }
+        textarea::-webkit-scrollbar-thumb {
+            background: #475569; 
+            border-radius: 4px;
+        }
+        textarea::-webkit-scrollbar-thumb:hover {
+            background: #64748b; 
+        }
+    </style>
+</head>
+<body class="bg-space-900 text-space-100 min-h-screen font-sans selection:bg-accent-500 selection:text-white">
+
+    <div class="max-w-6xl mx-auto px-4 py-8">
+        
+        <!-- Header -->
+        <header class="mb-8 text-center sm:text-left sm:flex sm:items-center sm:justify-between border-b border-space-700 pb-6">
+            <div>
+                <h1 class="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-emerald-400">
+                    <i class="fa-solid fa-satellite-dish mr-2 text-blue-400"></i>
+                    TLE Comparator
+                </h1>
+                <p class="text-space-400 mt-2 text-sm">Compare orbital elements between two Two-Line Element sets.</p>
+            </div>
+            <div class="mt-4 sm:mt-0">
+                <button onclick="loadSampleData()" class="text-xs font-semibold py-2 px-4 rounded-full border border-space-600 hover:bg-space-800 transition-colors text-space-300">
+                    <i class="fa-solid fa-flask mr-2"></i>Load Sample Data
+                </button>
+            </div>
+        </header>
+
+        <!-- Input Section -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+            <!-- TLE 1 -->
+            <div class="bg-space-800 rounded-xl p-5 shadow-lg border border-space-700 flex flex-col">
+                <label class="block text-sm font-medium text-blue-300 mb-2 flex justify-between items-center">
+                    <span><i class="fa-solid fa-1 mr-2"></i>First TLE Set</span>
+                    <span class="text-xs text-space-500 font-normal">(Paste 2 or 3 lines)</span>
+                </label>
+                <textarea id="tle1" class="w-full h-32 bg-space-900 border border-space-600 rounded-lg p-3 text-xs font-mono text-space-200 focus:ring-2 focus:ring-accent-500 focus:border-transparent outline-none resize-none" placeholder="ISS (ZARYA)&#10;1 25544U 98067A   23284.54921605  .00014725  00000-0  26815-3 0  9995&#10;2 25544  51.6416 195.9619 0005252  63.5510  58.2618 15.49815668420065"></textarea>
+                <div id="tle1-status" class="mt-2 text-xs h-4 text-emerald-400"></div>
+            </div>
+
+            <!-- TLE 2 -->
+            <div class="bg-space-800 rounded-xl p-5 shadow-lg border border-space-700 flex flex-col">
+                <label class="block text-sm font-medium text-emerald-300 mb-2 flex justify-between items-center">
+                    <span><i class="fa-solid fa-2 mr-2"></i>Second TLE Set</span>
+                    <span class="text-xs text-space-500 font-normal">(Paste 2 or 3 lines)</span>
+                </label>
+                <textarea id="tle2" class="w-full h-32 bg-space-900 border border-space-600 rounded-lg p-3 text-xs font-mono text-space-200 focus:ring-2 focus:ring-accent-500 focus:border-transparent outline-none resize-none" placeholder="ISS (ZARYA)&#10;1 25544U 98067A   23285.54921605  .00014725  00000-0  26815-3 0  9995&#10;2 25544  51.6420 191.9619 0005300  65.5510  60.2618 15.50815668420065"></textarea>
+                <div id="tle2-status" class="mt-2 text-xs h-4 text-emerald-400"></div>
+            </div>
+        </div>
+
+        <!-- Action Button -->
+        <div class="flex justify-center mb-10">
+            <button onclick="compareTLEs()" class="group relative inline-flex items-center justify-center px-8 py-3 text-base font-medium text-white bg-accent-600 rounded-lg hover:bg-accent-500 transition-all shadow-[0_0_20px_rgba(37,99,235,0.3)] hover:shadow-[0_0_30px_rgba(37,99,235,0.5)] active:scale-95">
+                <i class="fa-solid fa-calculator mr-2 group-hover:rotate-12 transition-transform"></i>
+                Calculate & Compare
+            </button>
+        </div>
+
+        <!-- Results Section -->
+        <div id="results-container" class="hidden animate-fade-in-up">
+            
+            <!-- Summary Cards -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                 <div class="bg-space-800 p-4 rounded-lg border border-space-700">
+                    <h3 class="text-space-400 text-xs uppercase tracking-wider font-semibold mb-1">Satellite ID</h3>
+                    <p id="sat-id-display" class="text-xl font-mono text-white">-</p>
+                 </div>
+                 <div class="bg-space-800 p-4 rounded-lg border border-space-700">
+                    <h3 class="text-space-400 text-xs uppercase tracking-wider font-semibold mb-1">Time Difference</h3>
+                    <p id="time-diff-display" class="text-xl font-mono text-white">-</p>
+                 </div>
+                 <div class="bg-space-800 p-4 rounded-lg border border-space-700">
+                    <h3 class="text-space-400 text-xs uppercase tracking-wider font-semibold mb-1">Period Change</h3>
+                    <p id="period-diff-display" class="text-xl font-mono text-white">-</p>
+                 </div>
+            </div>
+
+            <!-- Main Comparison Table -->
+            <div class="bg-space-800 rounded-xl shadow-xl overflow-hidden border border-space-700">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-space-900/50 border-b border-space-700 text-xs uppercase text-space-400">
+                                <th class="p-4 font-semibold">Parameter</th>
+                                <th class="p-4 font-semibold text-blue-300">TLE 1 (Initial)</th>
+                                <th class="p-4 font-semibold text-emerald-300">TLE 2 (Final)</th>
+                                <th class="p-4 font-semibold text-white">Difference (Δ)</th>
+                                <th class="p-4 font-semibold text-space-500">Units</th>
+                            </tr>
+                        </thead>
+                        <tbody id="comparison-body" class="text-sm divide-y divide-space-700">
+                            <!-- Rows generated by JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <p class="text-center text-space-500 text-xs mt-6 italic">
+                Note: Semi-major axis is derived from Mean Motion using Earth's gravitational constant (μ = 398600.4418 km³/s²).
+            </p>
+        </div>
+        
+    </div>
+
+    <script>
+        // Constants
+        const MU = 398600.4418; // km^3/s^2
+
+        // Sample Data
+        const sampleTLE1 = `ISS (ZARYA)
+1 25544U 98067A   23284.54921605  .00014725  00000-0  26815-3 0  9995
+2 25544  51.6416 195.9619 0005252  63.5510  58.2618 15.49815668420065`;
+
+        const sampleTLE2 = `ISS (ZARYA)
+1 25544U 98067A   23285.54921605  .00015021  00000-0  27532-3 0  9993
+2 25544  51.6420 191.0392 0005300  65.5510  60.2618 15.49915668420062`;
+
+        function loadSampleData() {
+            document.getElementById('tle1').value = sampleTLE1;
+            document.getElementById('tle2').value = sampleTLE2;
+            // Clear previous results
+            document.getElementById('results-container').classList.add('hidden');
+            document.getElementById('tle1-status').innerText = "Sample loaded";
+            document.getElementById('tle2-status').innerText = "Sample loaded";
+            setTimeout(() => {
+                document.getElementById('tle1-status').innerText = "";
+                document.getElementById('tle2-status').innerText = "";
+            }, 2000);
+        }
+
+        // TLE Parser
+        function parseTLE(tleString) {
+            const lines = tleString.trim().split(/\r?\n/);
+            
+            let line1, line2;
+            let name = "Unknown";
+
+            if (lines.length === 3) {
+                name = lines[0].trim();
+                line1 = lines[1];
+                line2 = lines[2];
+            } else if (lines.length === 2) {
+                line1 = lines[0];
+                line2 = lines[1];
+            } else {
+                throw new Error("Invalid TLE format: Must be 2 or 3 lines.");
+            }
+
+            if (!line1.startsWith('1') || !line2.startsWith('2')) {
+                throw new Error("Invalid TLE: Lines must start with '1' and '2'.");
+            }
+
+            // Parser helpers
+            const getFloat = (line, start, end) => parseFloat(line.substring(start, end));
+            const getInt = (line, start, end) => parseInt(line.substring(start, end), 10);
+
+            // Extract values
+            const satId = line1.substring(2, 7).trim();
+            const epochYearShort = getInt(line1, 18, 20);
+            const epochDay = getFloat(line1, 20, 32);
+            
+            // Handle Y2K
+            const epochYear = epochYearShort < 57 ? 2000 + epochYearShort : 1900 + epochYearShort;
+
+            // Line 2 Elements
+            const inclination = getFloat(line2, 8, 16); // Degrees
+            const raan = getFloat(line2, 17, 25); // Degrees
+            const eccStr = line2.substring(26, 33); 
+            const eccentricity = parseFloat("0." + eccStr); // Decimal
+            const argPerigee = getFloat(line2, 34, 42); // Degrees
+            const meanAnomaly = getFloat(line2, 43, 51); // Degrees
+            const meanMotion = getFloat(line2, 52, 63); // Revs/day
+            const revNumber = getInt(line2, 63, 68);
+
+            // Derived
+            // Calculate Semi-Major Axis (a)
+            // n in rad/s = meanMotion * (2 * PI) / (24 * 3600)
+            const n_rad_s = meanMotion * (2 * Math.PI) / 86400;
+            const semiMajorAxis = Math.cbrt(MU / (n_rad_s * n_rad_s)); // km
+
+            // Calculate Period (T)
+            // T = 86400 / meanMotion
+            const period = 86400 / meanMotion; // seconds
+            const periodMin = period / 60; // minutes
+
+            return {
+                satId,
+                name,
+                epochYear,
+                epochDay,
+                inclination,
+                raan,
+                eccentricity,
+                argPerigee,
+                meanAnomaly,
+                meanMotion,
+                revNumber,
+                semiMajorAxis,
+                periodMin
+            };
+        }
+
+        // Logic
+        function compareTLEs() {
+            const rawTle1 = document.getElementById('tle1').value;
+            const rawTle2 = document.getElementById('tle2').value;
+            const container = document.getElementById('results-container');
+            const tbody = document.getElementById('comparison-body');
+
+            if (!rawTle1 || !rawTle2) {
+                alert("Please enter both TLE sets.");
+                return;
+            }
+
+            try {
+                const d1 = parseTLE(rawTle1);
+                const d2 = parseTLE(rawTle2);
+
+                // Check ID match
+                if (d1.satId !== d2.satId) {
+                    if(!confirm(`Satellite IDs do not match (${d1.satId} vs ${d2.satId}). Compare anyway?`)) {
+                        return;
+                    }
+                }
+
+                // Update Header Stats
+                document.getElementById('sat-id-display').innerText = `${d1.satId} (${d1.name})`;
+                
+                // Epoch Difference
+                const dayDiff = (d2.epochDay + (d2.epochYear * 365)) - (d1.epochDay + (d1.epochYear * 365));
+                // Rough estimate ignoring leap years logic complexity for simple diff, usually TLEs are close.
+                // Better approach for display:
+                const diffTime = (d2.epochDay - d1.epochDay).toFixed(4);
+                let timeLabel = diffTime + " days";
+                if (d2.epochYear !== d1.epochYear) {
+                    timeLabel += " (Year mismatch)";
+                }
+                document.getElementById('time-diff-display').innerText = timeLabel;
+
+                const periodDiff = (d2.periodMin - d1.periodMin).toFixed(6);
+                const pDiffColor = parseFloat(periodDiff) >= 0 ? 'text-emerald-400' : 'text-red-400';
+                document.getElementById('period-diff-display').innerHTML = `<span class="${pDiffColor}">${periodDiff > 0 ? '+' : ''}${periodDiff} min</span>`;
+
+                // Render Table
+                tbody.innerHTML = '';
+                
+                const addRow = (label, val1, val2, unit, precision = 4, isAngle = false) => {
+                    let diff = val2 - val1;
+                    
+                    // Format values
+                    let sVal1 = val1.toFixed(precision);
+                    let sVal2 = val2.toFixed(precision);
+                    
+                    // Simple Diff
+                    let sDiff = diff.toFixed(precision);
+                    let diffNum = parseFloat(sDiff);
+                    
+                    // Color logic for diff
+                    let diffClass = "text-space-400";
+                    if (diffNum > 0) {
+                        diffClass = "text-emerald-400";
+                        sDiff = "+" + sDiff;
+                    } else if (diffNum < 0) {
+                        diffClass = "text-red-400";
+                    } else {
+                        sDiff = "0";
+                    }
+
+                    // Highlight row on hover
+                    const row = document.createElement('tr');
+                    row.className = "hover:bg-space-700/50 transition-colors";
+                    
+                    row.innerHTML = `
+                        <td class="p-4 font-mono text-space-200">${label}</td>
+                        <td class="p-4 font-mono text-blue-200">${sVal1}</td>
+                        <td class="p-4 font-mono text-emerald-200">${sVal2}</td>
+                        <td class="p-4 font-mono font-bold ${diffClass}">${sDiff}</td>
+                        <td class="p-4 text-xs text-space-500">${unit}</td>
+                    `;
+                    tbody.appendChild(row);
+                };
+
+                // Add Data Rows
+                addRow("Epoch Day", d1.epochDay, d2.epochDay, "days", 5);
+                addRow("Inclination", d1.inclination, d2.inclination, "deg");
+                addRow("RAAN", d1.raan, d2.raan, "deg");
+                addRow("Eccentricity", d1.eccentricity, d2.eccentricity, "-", 7);
+                addRow("Arg of Perigee", d1.argPerigee, d2.argPerigee, "deg");
+                addRow("Mean Anomaly", d1.meanAnomaly, d2.meanAnomaly, "deg");
+                addRow("Mean Motion", d1.meanMotion, d2.meanMotion, "revs/day", 8);
+                addRow("Semi-Major Axis", d1.semiMajorAxis, d2.semiMajorAxis, "km", 3);
+                addRow("Orbital Period", d1.periodMin, d2.periodMin, "min", 4);
+                
+                // Show container
+                container.classList.remove('hidden');
+                container.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+            } catch (e) {
+                alert("Error parsing TLE: " + e.message);
+                console.error(e);
+            }
+        }
+    </script>
+</body>
+</html>
