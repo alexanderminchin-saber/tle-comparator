@@ -3,6 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- Search Engine Directive -->
+    <meta name="robots" content="noindex, nofollow">
     <title>TLE Comparator</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -12,6 +14,8 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/satellite.js/4.0.0/satellite.min.js"></script>
+    <!-- TopoJSON Client for Earth Data -->
+    <script src="https://unpkg.com/topojson-client@3"></script>
     
     <script>
         tailwind.config = {
@@ -99,7 +103,7 @@
                     <span><i class="fa-solid fa-2 mr-2"></i>Second TLE Set</span>
                     <span class="text-xs text-space-500 font-normal">(Paste 2 or 3 lines)</span>
                 </label>
-                <textarea id="tle2" class="w-full h-32 bg-space-900 border border-space-600 rounded-lg p-3 text-xs font-mono text-space-200 focus:ring-2 focus:ring-accent-500 focus:border-transparent outline-none resize-none" placeholder="ISS (ZARYA)&#10;1 25544U 98067A   23285.54921605  .00014725  00000-0  26815-3 0  9995&#10;2 25544  51.6420 191.9619 0005300  65.5510  60.2618 15.50815668420065"></textarea>
+                <textarea id="tle2" class="w-full h-32 bg-space-900 border border-space-600 rounded-lg p-3 text-xs font-mono text-space-200 focus:ring-2 focus:ring-accent-500 focus:border-transparent outline-none resize-none" placeholder="ISS (ZARYA)&#10;1 25544U 98067A   23285.54921605  .00015021  00000-0  27532-3 0  9993&#10;2 25544  51.6420 191.9619 0005300  65.5510  60.2618 15.50815668420065"></textarea>
                 <div id="tle2-status" class="mt-2 text-xs h-4 text-emerald-400"></div>
             </div>
         </div>
@@ -281,7 +285,79 @@
         // --- 3D Visualization Logic ---
         let scene, camera, renderer, controls;
         let orbitLine1, orbitLine2;
+        let earthGroup;
         let is3DInitialized = false;
+
+        function latLonToVector3(lat, lon, radius) {
+            const phi = (90 - lat) * (Math.PI / 180);
+            const theta = (lon + 180) * (Math.PI / 180);
+            
+            // Map lat/lon to standard Three.js sphere coords (Y is up)
+            // But we need to match the ECI frame used in generateOrbitPoints
+            // In satellite.js/Orbit:
+            // ECI Z is North (Three Y)
+            // ECI X is Vernal Equinox (Three X)
+            // ECI Y is 90 deg East (Three -Z)
+            
+            // Let's align North to Y+ (Three.js standard)
+            const latRad = lat * (Math.PI / 180);
+            const lonRad = lon * (Math.PI / 180);
+
+            // Simple spherical map:
+            const x = radius * Math.cos(latRad) * Math.cos(lonRad);
+            const y = radius * Math.sin(latRad);
+            const z = -radius * Math.cos(latRad) * Math.sin(lonRad); // -Z corresponds to +Y in ECI
+
+            return new THREE.Vector3(x, y, z);
+        }
+
+        function loadContinents(radius) {
+            // Fetch World Atlas TopoJSON
+            fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/land-110m.json')
+                .then(response => response.json())
+                .then(world => {
+                    // Convert TopoJSON to GeoJSON
+                    const land = topojson.feature(world, world.objects.land);
+                    
+                    const material = new THREE.LineBasicMaterial({ 
+                        color: 0x64748b, // slate-500
+                        transparent: true, 
+                        opacity: 0.8,
+                        linewidth: 1
+                    });
+                    
+                    const lines = [];
+
+                    // Extract coordinates from GeoJSON
+                    land.features.forEach(feature => {
+                        if (feature.geometry.type === 'Polygon') {
+                            feature.geometry.coordinates.forEach(ring => {
+                                lines.push(ring);
+                            });
+                        } else if (feature.geometry.type === 'MultiPolygon') {
+                            feature.geometry.coordinates.forEach(polygon => {
+                                polygon.forEach(ring => {
+                                    lines.push(ring);
+                                });
+                            });
+                        }
+                    });
+
+                    // Create 3D lines
+                    lines.forEach(lineCoords => {
+                         // GeoJSON is [lon, lat]
+                         const points = lineCoords.map(p => latLonToVector3(p[1], p[0], radius));
+                         const geometry = new THREE.BufferGeometry().setFromPoints(points);
+                         const line = new THREE.Line(geometry, material);
+                         earthGroup.add(line);
+                    });
+                })
+                .catch(err => {
+                    console.error("Failed to load continents:", err);
+                    // Fallback to simple circle if fetch fails? 
+                    // For now, just log it.
+                });
+        }
 
         function init3D() {
             if (is3DInitialized) return;
@@ -316,31 +392,39 @@
             directionalLight.position.set(5, 3, 5);
             scene.add(directionalLight);
 
-            // Earth (Radius ~6371 km)
+            // Earth Group (Holds wireframe, core, and continents)
+            earthGroup = new THREE.Group();
+            scene.add(earthGroup);
+
             // Wireframe Earth
             const geometry = new THREE.IcosahedronGeometry(6371, 2); // Radius 6371
             const material = new THREE.MeshBasicMaterial({ 
                 color: 0x1e293b, 
                 wireframe: true,
                 transparent: true,
-                opacity: 0.3
+                opacity: 0.15
             });
-            const earth = new THREE.Mesh(geometry, material);
-            scene.add(earth);
+            const earthWire = new THREE.Mesh(geometry, material);
+            earthGroup.add(earthWire);
             
             // Inner Core (Blocking)
             const coreGeo = new THREE.IcosahedronGeometry(6300, 2);
-            const coreMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
+            const coreMat = new THREE.MeshBasicMaterial({ color: 0x020617 });
             const core = new THREE.Mesh(coreGeo, coreMat);
-            scene.add(core);
+            earthGroup.add(core);
 
-            // Grid Helper (optional visual reference)
-            const gridHelper = new THREE.GridHelper(30000, 20, 0x334155, 0x1e293b);
-            // scene.add(gridHelper);
+            // Load Continents using library
+            loadContinents(6371);
 
             // Animation Loop
             function animate() {
                 requestAnimationFrame(animate);
+                
+                // Slowly rotate earth to show it's independent of the inertial orbit
+                if(earthGroup) {
+                    earthGroup.rotation.y += 0.0005; 
+                }
+
                 controls.update();
                 renderer.render(scene, camera);
             }
@@ -348,7 +432,6 @@
 
             // Handle Resize
             window.addEventListener('resize', () => {
-                // Check if container is visible before resizing logic (simple check)
                 if (container.offsetParent !== null) {
                    const newWidth = container.clientWidth;
                    const newHeight = container.clientHeight;
@@ -426,8 +509,6 @@
             const material2 = new THREE.LineBasicMaterial({ color: 0x10b981, linewidth: 2 }); // Emerald-500
             orbitLine2 = new THREE.Line(geometry2, material2);
             scene.add(orbitLine2);
-            
-            // Auto fit camera? (Optional, kept static for now)
         }
 
         // Logic
